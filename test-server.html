@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🧪 Test BAC Server</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>pre { white-space: pre-wrap; word-break: break-all; }</style>
+</head>
+<body class="bg-gray-50 p-4 font-sans">
+  <div class="max-w-4xl mx-auto">
+    <h1 class="text-2xl font-bold text-center mb-6">🧪 Test du serveur BAC</h1>
+    <p class="text-center text-gray-600 mb-6">
+      Base URL : <code id="baseUrl" contenteditable="true" class="bg-gray-200 px-2 rounded">http://localhost:5000</code>
+    </p>
+
+    <!-- État global -->
+    <div id="status" class="mb-6 p-3 rounded text-white font-mono bg-red-600">
+      🔴 Non connecté
+    </div>
+
+    <!-- Section 1 : Inscription -->
+    <section class="bg-white p-4 rounded shadow mb-6">
+      <h2 class="text-xl font-bold mb-3">1. 🔑 Inscription (`/registerNewUser`)</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+        <input id="deviceId" type="text" placeholder="Device ID" value="test-device-001" class="p-2 border rounded" />
+        <input id="soldToken" type="text" placeholder="Token (ex: ABCD1234)" value="ABCD1234" class="p-2 border rounded" />
+      </div>
+      <button onclick="registerNewUser()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+        ✅ S'inscrire
+      </button>
+      <div id="regResult" class="mt-3 p-3 bg-gray-100 rounded font-mono text-sm"></div>
+    </section>
+
+    <!-- Section 2 : Mise à jour profil -->
+    <section class="bg-white p-4 rounded shadow mb-6">
+      <h2 class="text-xl font-bold mb-3">2. ✏️ Mise à jour profil (`/registerUserInfo`)</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+        <input id="firstName" type="text" placeholder="Prénom" value="Ali" class="p-2 border rounded" />
+        <input id="lastName" type="text" placeholder="Nom" value="Ben Salah" class="p-2 border rounded" />
+        <input id="branch" type="text" placeholder="Filière" value="Science" class="p-2 border rounded" />
+      </div>
+      <button onclick="updateUserInfo()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700" disabled>
+        🔄 Mettre à jour
+      </button>
+      <div id="updateResult" class="mt-3 p-3 bg-gray-100 rounded font-mono text-sm"></div>
+    </section>
+
+    <!-- Section 3 : Contenu leçon -->
+    <section class="bg-white p-4 rounded shadow mb-6">
+      <h2 class="text-xl font-bold mb-3">3. 📖 Contenu d'une leçon (`/getSingleLesson`)</h2>
+      <input id="lessonId" type="text" placeholder="Lesson ID" 
+             value="671b1c0a1d3e4f5a6b7c8d9e" 
+             class="w-full p-2 border rounded mb-3" />
+      <button onclick="getSingleLesson()" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700" disabled>
+        ▶️ Charger le contenu
+      </button>
+      <div id="lessonResult" class="mt-3 p-3 bg-gray-100 rounded font-mono text-sm"></div>
+    </section>
+
+    <!-- Section 4 : Annonces -->
+    <section class="bg-white p-4 rounded shadow mb-6">
+      <h2 class="text-xl font-bold mb-3">4. 📢 Annonces (`/getAnnouncements`)</h2>
+      <input id="annBranch" type="text" placeholder="Filière" value="Science" class="w-full p-2 border rounded mb-3" />
+      <button onclick="getAnnouncements()" class="bg-amber-600 text-white px-4 py-2 rounded hover:bg-amber-700" disabled>
+        📬 Récupérer
+      </button>
+      <div id="annResult" class="mt-3 p-3 bg-gray-100 rounded font-mono text-sm"></div>
+    </section>
+
+    <!-- Section 5 : Vidéos -->
+    <section class="bg-white p-4 rounded shadow">
+      <h2 class="text-xl font-bold mb-3">5. 📺 Vidéos (`/getVideosFeed`)</h2>
+      <input id="vidBranch" type="text" placeholder="Filière" value="Science" class="w-full p-2 border rounded mb-3" />
+      <button onclick="getVideos()" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700" disabled>
+        🎥 Charger les vidéos
+      </button>
+      <div id="vidResult" class="mt-3 p-3 bg-gray-100 rounded font-mono text-sm"></div>
+    </section>
+
+    <p class="mt-8 text-center text-gray-500 text-sm">
+      ✅ Assurez-vous que votre serveur tourne sur <span id="urlDisplay">http://localhost:5000</span><br>
+      🔁 Cliquez sur "S'inscrire" en premier → les autres boutons s'activent automatiquement.
+    </p>
+  </div>
+
+  <script>
+    let deviceId = null; // ✅ stocké depuis la réponse de /registerNewUser (via userInfo ou body)
+
+    // Mise à jour dynamique de l'URL
+    document.getElementById('baseUrl').addEventListener('input', () => {
+      document.getElementById('urlDisplay').textContent = document.getElementById('baseUrl').textContent;
+    });
+
+    // Helper: requête POST (sans JWT — utilise deviceId dans le body/header)
+    async function apiPost(endpoint, body, includeDeviceId = false) {
+      const url = document.getElementById('baseUrl').textContent + '/api' + endpoint;
+      const headers = { 'Content-Type': 'application/json' };
+      
+      // ✅ Ajoute deviceId si nécessaire (comme `x-device-id` ou dans le body)
+      if (includeDeviceId && deviceId) {
+        headers['x-device-id'] = deviceId;
+        body = { ...body, deviceId }; // fallback dans le body
+      }
+
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        return { ok: res.ok, status: res.status, data };
+      } catch (err) {
+        return { ok: false, error: err.message, status: 0 };
+      }
+    }
+
+    // 1. Inscription
+    async function registerNewUser() {
+      const devId = document.getElementById('deviceId').value;
+      const soldToken = document.getElementById('soldToken').value;
+
+      if (!devId || !soldToken) {
+        alert('⚠️ Remplissez deviceId et soldToken');
+        return;
+      }
+
+      const { ok, status, data, error } = await apiPost('/registerNewUser', { deviceId: devId, soldToken });
+
+      const el = document.getElementById('regResult');
+      if (ok && data.status === 'CREATED' && data.userInfo) {
+        // ✅ Extraction de deviceId (on le garde même s’il est dans userInfo)
+        deviceId = devId; // ou on pourrait le déduire, mais ici on le garde explicite
+
+        // ✅ Format userInfo : "prénom#nom#filière#1"
+        const [firstName, lastName, branch, userType] = data.userInfo.split('#');
+        el.innerHTML = `
+          <span class="text-green-700">✅ ${data.status}</span><br>
+          <div class="mt-2">
+            <p><strong>Utilisateur :</strong> ${firstName} ${lastName}</p>
+            <p><strong>Filière :</strong> ${branch}</p>
+            <p><strong>Type :</strong> ${userType}</p>
+          </div>
+          <pre>${JSON.stringify(data, null, 2)}</pre>
+        `;
+
+        // ✅ Activer les autres boutons
+        document.querySelectorAll('button[disabled]').forEach(btn => btn.disabled = false);
+        document.getElementById('status').className = 'mb-6 p-3 rounded text-white font-mono bg-green-600';
+        document.getElementById('status').textContent = `🟢 Connecté (deviceId: ${deviceId})`;
+      } else {
+        el.innerHTML = `<span class="text-red-700">❌ ${status || 'Erreur réseau'}</span><br><pre>${JSON.stringify(data || { error }, null, 2)}</pre>`;
+      }
+    }
+
+    // 2. Mise à jour profil
+    async function updateUserInfo() {
+      const body = {
+        firstName: document.getElementById('firstName').value,
+        lastName: document.getElementById('lastName').value,
+        branch: document.getElementById('branch').value
+      };
+      const { ok, status, data, error } = await apiPost('/registerUserInfo', body, true);
+      const el = document.getElementById('updateResult');
+      el.innerHTML = ok 
+        ? `<span class="text-green-700">✅ ${status}</span><br><pre>${JSON.stringify(data, null, 2)}</pre>`
+        : `<span class="text-red-700">❌ ${status}</span><br><pre>${JSON.stringify(data || { error }, null, 2)}</pre>`;
+    }
+
+    // 3. Contenu leçon
+    async function getSingleLesson() {
+      const lessonId = document.getElementById('lessonId').value;
+      const { ok, status, data, error } = await apiPost('/getSingleLesson', { lessonId }, true);
+      const el = document.getElementById('lessonResult');
+      el.innerHTML = ok 
+        ? `<span class="text-green-700">✅ ${status}</span><br><pre>${JSON.stringify(data, null, 2)}</pre>`
+        : `<span class="text-red-700">❌ ${status}</span><br><pre>${JSON.stringify(data || { error }, null, 2)}</pre>`;
+    }
+
+    // 4. Annonces
+    async function getAnnouncements() {
+      const branch = document.getElementById('annBranch').value;
+      const { ok, status, data, error } = await apiPost('/getAnnouncements', { branch }, true);
+      const el = document.getElementById('annResult');
+      el.innerHTML = ok 
+        ? `<span class="text-green-700">✅ ${status}</span><br><pre>${JSON.stringify(data, null, 2)}</pre>`
+        : `<span class="text-red-700">❌ ${status}</span><br><pre>${JSON.stringify(data || { error }, null, 2)}</pre>`;
+    }
+
+    // 5. Vidéos
+    async function getVideos() {
+      const branch = document.getElementById('vidBranch').value;
+      const { ok, status, data, error } = await apiPost('/getVideosFeed', { branch }, true);
+      const el = document.getElementById('vidResult');
+      el.innerHTML = ok 
+        ? `<span class="text-green-700">✅ ${status}</span><br><pre>${JSON.stringify(data, null, 2)}</pre>`
+        : `<span class="text-red-700">❌ ${status}</span><br><pre>${JSON.stringify(data || { error }, null, 2)}</pre>`;
+    }
+  </script>
+</body>
+</html>
